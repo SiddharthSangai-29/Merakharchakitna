@@ -87,6 +87,7 @@
   .et-pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
   .et-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;color:var(--muted)}
   .et-pill i{width:7px;height:7px;border-radius:50%}
+  .et-six{display:block;font-size:10.5px;color:var(--faint);margin-top:3px;font-family:var(--mono)}
   .et-q{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13px}
   .et-q span{display:block;font-size:11.5px;color:var(--faint)}
   .et-q select,.et-rule-add select,.et-rule-add input{background:var(--paper);border:1.5px solid var(--line);border-radius:10px;padding:7px 8px;font-size:13px;font-family:var(--body);color:var(--ink)}
@@ -235,6 +236,16 @@
     <div id="skippedList"></div>
   </section>
 
+  <section class="et-card" id="creditCardSection" style="margin-bottom:14px">
+    <div class="et-card-title">Credit card bills <span class="et-count" id="creditCardCount"></span></div>
+    <div id="creditCardList"></div>
+  </section>
+
+  <section class="et-card" id="sixMonthSection" style="margin-bottom:14px">
+    <div class="et-card-title">Last 6 months · net by category <span class="et-count" id="sixMonthRange"></span></div>
+    <div id="sixMonthList"></div>
+  </section>
+
   <div class="et-grid">
     <section class="et-card et-breakdown">
       <div class="et-card-title">Where it went</div>
@@ -265,6 +276,7 @@
     { id:"bills", label:"Bills & Rent", color:"#E4A020" },
     { id:"fun", label:"Entertainment", color:"#E85C90" },
     { id:"health", label:"Health", color:"#43B77A" },
+    { id:"creditcard", label:"Credit Card Bill", color:"#64748B" },
     { id:"study", label:"Education", color:"#5C6BC0" },
     { id:"other", label:"Other", color:"#8A8A90" }
   ];
@@ -376,6 +388,13 @@
     var delta = last>0 ? ((month-last)/last)*100 : null;
     return { day:day, week:week, month:month, delta:delta };
   }
+  function sixMonthTotals(){
+    var end=new Date(cursor.y,cursor.m+1,0); end.setHours(23,59,59,999);
+    var start=new Date(cursor.y,cursor.m-5,1); start.setHours(0,0,0,0);
+    var totals={};
+    expenses.forEach(function(e){ var d=parseKey(e.date); if(d>=start && d<=end){ totals[e.category]=(totals[e.category]||0)+e.amount; } });
+    return totals;
+  }
   function computeMonth(){
     var items = expenses.filter(function(e){ var d=parseKey(e.date); return d.getFullYear()===cursor.y && d.getMonth()===cursor.m; });
     var skippedItems = skipped.filter(function(e){ var d=parseKey(e.date); return d.getFullYear()===cursor.y && d.getMonth()===cursor.m; });
@@ -391,7 +410,7 @@
     breakdown.sort(function(a,b){ return b.amt-a.amt; });
     var groups=[], cur=null;
     for(i=0;i<items.length;i++){ var e=items[i]; if(!cur||cur.key!==e.date){ cur={ key:e.date, items:[], total:0 }; groups.push(cur); } cur.items.push(e); cur.total+=e.amount; }
-    return { items:items, total:total, breakdown:breakdown, groups:groups, back:back, skippedItems:skippedItems, skippedTotal:skippedTotal, accounted:total+skippedTotal };
+    return { items:items, total:total, breakdown:breakdown, groups:groups, back:back, skippedItems:skippedItems, skippedTotal:skippedTotal, accounted:total+skippedTotal, sixMonth:sixMonthTotals() };
   }
   function dayLabel(key){
     var d=parseKey(key), t=keyOf(new Date()), yd=keyOf(new Date(Date.now()-864e5));
@@ -431,7 +450,8 @@
       "<div class='et-q'><div><b>Skipped transactions</b><span>Investments and other excluded payments</span></div><b>"+money(mv.skippedTotal)+"</b></div>"+
       "<div class='et-q' style='border-bottom:0;font-weight:700'><div><b>Total outflow accounted</b><span>Tracked expenses + skipped transactions</span></div><b>"+money(mv.accounted)+"</b></div>";
 
-    $("skipCount").textContent = mv.skippedItems.length+" item"+(mv.skippedItems.length!==1?"s":"")+" · "+money(mv.skippedTotal);
+    var skippedSix=skipped.reduce(function(sum,e){ var d=parseKey(e.date), end=new Date(cursor.y,cursor.m+1,0), start=new Date(cursor.y,cursor.m-5,1); return d>=start && d<=end ? sum+e.amount : sum; },0);
+    $("skipCount").textContent = mv.skippedItems.length+" item"+(mv.skippedItems.length!==1?"s":"")+" · "+money(mv.skippedTotal)+" this month · "+money(skippedSix)+" net in 6 months";
     if(!mv.skippedItems.length){ $("skippedList").innerHTML='<p class="et-empty">No skipped transactions for this month.</p>'; }
     else {
       var sh="";
@@ -442,6 +462,22 @@
       $("skippedList").innerHTML=sh;
     }
 
+    var ccItems=mv.items.filter(function(e){ return e.category==="creditcard"; });
+    var ccTotal=ccItems.reduce(function(sum,e){ return sum+e.amount; },0);
+    var ccSix=mv.sixMonth.creditcard||0;
+    $("creditCardCount").textContent=money(ccTotal)+" this month · "+money(ccSix)+" net in 6 months";
+    if(!ccItems.length){ $("creditCardList").innerHTML='<p class="et-empty">No SBI credit card payments for this month.</p>'; }
+    else {
+      var cch="";
+      ccItems.forEach(function(e){ cch+="<div class='et-row'><span class='et-row-dot' style='background:#64748B'></span><div class='et-row-main'><span class='et-row-cat'>Credit card bill</span><span class='et-row-note'>"+dayLabel(e.date)+" · "+esc(e.note||"SBI payment")+"</span></div><span class='et-row-amt'>"+money(e.amount)+"</span><button class='et-del' data-del='"+e.id+"' aria-label='Delete'>×</button></div>"; });
+      $("creditCardList").innerHTML=cch;
+    }
+    var sixStart=new Date(cursor.y,cursor.m-5,1);
+    $("sixMonthRange").textContent=MONTHS[sixStart.getMonth()].slice(0,3)+" "+sixStart.getFullYear()+" – "+MONTHS[cursor.m].slice(0,3)+" "+cursor.y;
+    var sixHtml="";
+    CATEGORIES.forEach(function(c){ sixHtml+="<div class='et-q'><div><b>"+esc(c.label)+"</b><span>Net payments over selected six-month period</span></div><b>"+money(mv.sixMonth[c.id]||0)+"</b></div>"; });
+    $("sixMonthList").innerHTML=sixHtml;
+
     // breakdown
     if(mv.breakdown.length===0){
       $("breakdown").innerHTML='<p class="et-empty">Nothing logged this month yet.</p>';
@@ -449,7 +485,7 @@
       var bh="<ul class='et-bars'>";
       for(var i=0;i<mv.breakdown.length;i++){
         var b=mv.breakdown[i];
-        bh+="<li><div class='et-bar-row'><span class='et-bar-name'><span class='et-dot' style='background:"+b.color+"'></span>"+esc(b.label)+"</span><span class='et-bar-amt'>"+money(b.amt)+"</span></div>";
+        bh+="<li><div class='et-bar-row'><span class='et-bar-name'><span class='et-dot' style='background:"+b.color+"'></span>"+esc(b.label)+"</span><span class='et-bar-amt'>"+money(b.amt)+"</span></div><span class='et-six'>Last 6 months net: "+money(mv.sixMonth[b.id]||0)+"</span>";
         bh+="<div class='et-bar-track'><div class='et-bar-fill' style='width:"+Math.max(b.pct,2)+"%;background:"+b.color+"'></div></div></li>";
       }
       $("breakdown").innerHTML=bh+"</ul>";
@@ -500,7 +536,7 @@
   function isPerson(n){ if(BIZ.test(n)) return false; var w=n.trim().split(/\s+/); return w.length<=4 && w.every(function(x){ return /^[A-Za-z.]+$/.test(x); }) && w.some(function(x){ return x.length>1; }); }
   var PDF_BASE="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
   // keyword -> category (lower-case substring match, longest keyword wins). Edit freely in "Merchant rules".
-  var DEFAULT_RULES="food:avneesh,fast food,rasoi,bakery,cafe,swiggy,zomato,mc donalds,burger king,dominos,kapoors,pani poori,pop corn,chicken,hot chips,rolls,soda shek,sweets,chai venue,coorg story,hotel,bundl,zuchiz;groceries:blinkit,instamart,bigbasket,condiments;transport:bmtc,metro,roppen,indian railways,fuel;shopping:amazon,flipkart,meesho,myntra;bills:myjio,airtel;fun:spotify,netflix,google play;health:medical,pharmacy,apollo;skip:zerodha";
+  var DEFAULT_RULES="food:avneesh,fast food,rasoi,bakery,cafe,swiggy,zomato,mc donalds,burger king,dominos,kapoors,pani poori,pop corn,chicken,hot chips,rolls,soda shek,sweets,chai venue,coorg story,hotel,bundl,zuchiz;groceries:blinkit,instamart,bigbasket,condiments,kirana,general store,general stores,general merchant,general merchants,general,provision,provisions,supermarket,grocery,groceries,enterprises,enterprise;transport:bmtc,metro,roppen,indian railways,fuel;shopping:amazon,flipkart,meesho,myntra;bills:myjio,airtel;fun:spotify,netflix,google play;health:medical,medicals,medical store,medicos,medico,pharmacy,pharma,chemist,clinic,hospital,apollo;skip:zerodha";
   function norm(x){ return x.toLowerCase().replace(/\s+/g," ").trim(); }
   function saveRules(){ try{ localStorage.setItem(RKEY, JSON.stringify(rules)); }catch(e){} }
   function loadRules(){
@@ -547,10 +583,21 @@
       if(!t.credit){ sum+=t.amount; nd++; }
       if(have[t.ref]){ dup++; return; }
       if(manual[t.date+"|"+t.amount]){ man++; return; }
-      t.cat=matchRule(t.payee);
-      if(!t.cat && !t.credit && t.amount>0 && isPerson(t.payee)){
-        if(t.amount<=25) t.cat="food";
-        else if(t.amount>38) t.cat="transport";
+      var payeeNorm=norm(t.payee);
+      if(/sbi/.test(payeeNorm) && /(bank|card|credit)/.test(payeeNorm)){
+        t.cat="creditcard";
+      } else if(!t.credit && t.amount>0 && isPerson(t.payee) && t.amount>800){
+        t.cat="other";
+      } else if(/kirana|general|provision|grocery|grocer|supermarket|enterprise|enterprises/.test(payeeNorm)){
+        t.cat="groceries";
+      } else if(/medical|medicos|medico|pharma|pharmacy|chemist|clinic|hospital/.test(payeeNorm)){
+        t.cat="health";
+      } else {
+        t.cat=matchRule(t.payee);
+        if(!t.cat && !t.credit && t.amount>0 && isPerson(t.payee)){
+          if(t.amount<=25) t.cat="food";
+          else if(t.amount>38 && t.amount<=800) t.cat="transport";
+        }
       }
       pending.push(t);
     });
@@ -567,9 +614,9 @@
     });
     var all=Object.keys(q).sort(function(a,c){ return Math.abs(q[c].amt)-Math.abs(q[a].amt); }); qKeys=[]; drvKeys=[]; drvAll=[];
     // Every individual's name (not a business) you only paid is suggested as a Rapido/auto ride.
-    // Anyone with a payment above ₹500 starts crossed out, since that's unlikely to be a ride.
+    // Person-name payments above ₹800 are kept out of Transport.
     all.forEach(function(k){ var o=q[k];
-      if(o.min>38 && isPerson(o.name)){ if(drvOut[k]===undefined) drvOut[k]=o.max>500; drvAll.push(k); if(!drvOut[k]){ drvKeys.push(k); return; } }
+      if(o.min>38 && o.max<=800 && isPerson(o.name)){ if(drvOut[k]===undefined) drvOut[k]=o.max>500; drvAll.push(k); if(!drvOut[k]){ drvKeys.push(k); return; } }
       qKeys.push(k); });
     drvAll.sort(function(a,c){ return (drvOut[a]?1:0)-(drvOut[c]?1:0) || q[a].amt/q[a].n-q[c].amt/q[c].n; });
     var h="<div class='et-imp-sum'>Found <b>"+impInfo.n+"</b> payments totalling "+money(impInfo.sum)+(impInfo.sent!=null?" (statement says "+money(impInfo.sent)+" sent)":"")+". "
@@ -580,7 +627,7 @@
       var nOut=drvAll.length-drvKeys.length;
       h+="<div class='et-drv'><div class='et-imp-sum' style='margin-top:0'><b>Suggestion: these "+drvAll.length+" names look like Rapido/auto drivers → Transport.</b> Tap ✕ to remove anyone who isn’t (they’ll be asked about below), then add the rest in one go."
         +(drvKeys.length?" Selected: "+drvKeys.length+" people, "+dn+" payments, "+money(dt)+".":"")+"</div>";
-      h+="<div class='et-drv-tools'><button type='button' id='drvAllIn'>Select all</button><button type='button' id='drvAllOut'>Remove all</button>"+(nOut?"<span style='color:var(--faint)'>"+nOut+" removed (amounts over ₹500 start removed) — tap ↺ to add back</span>":"")+"</div><div class='et-pills'>";
+      h+="<div class='et-drv-tools'><button type='button' id='drvAllIn'>Select all</button><button type='button' id='drvAllOut'>Remove all</button>"+(nOut?"<span style='color:var(--faint)'>"+nOut+" removed (amounts over ₹800 are not suggested for Transport) — tap ↺ to add back</span>":"")+"</div><div class='et-pills'>";
       drvAll.forEach(function(k,i){ var out=drvOut[k];
         h+="<span class='et-pill"+(out?" out":"")+"'>"+esc(q[k].name)+" · "+q[k].n+"× · "+money(q[k].amt)
           +(out?"<button data-dr='"+i+"' title='Add back' aria-label='Add back'>↺</button>":"<button data-dx='"+i+"' title='Not a driver' aria-label='Remove'>✕</button>")+"</span>"; });
@@ -689,6 +736,10 @@
     $("skippedList").addEventListener("click", function(ev){
       var btn=ev.target.closest("[data-skip-del]"); if(!btn) return;
       var id=btn.getAttribute("data-skip-del"); skipped=skipped.filter(function(e){ return e.id!==id; }); save(); render();
+    });
+    $("creditCardList").addEventListener("click", function(ev){
+      var btn=ev.target.closest("[data-del]"); if(!btn) return;
+      remove(btn.getAttribute("data-del"));
     });
 
     render();
