@@ -164,6 +164,9 @@
   }
   @media (prefers-reduced-motion:reduce){ .et-root *{transition:none!important} }
   .et-del:focus-visible,.et-chip:focus-visible,.et-nav:focus-visible,.et-add-btn:focus-visible,.et-export:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  .et-clear-all{border:1.5px solid #e4b7b7;background:#fff7f7;color:#b42318;border-radius:10px;padding:9px 14px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:var(--body);transition:background .15s,border-color .15s}
+  .et-clear-all:hover{background:#feecec;border-color:#d88b8b}
 </style>
 </head>
 <body>
@@ -263,6 +266,7 @@
     <span id="foot"></span>
     <button class="et-export" id="syncBtn">Sync all to Sheets</button>
     <button class="et-export" id="export">Export CSV</button>
+    <button class="et-clear-all" id="clearAll">Clear All Transactions</button>
   </footer>
 </div>
 
@@ -517,6 +521,17 @@
     $("foot").textContent = expenses.length+" expense record"+(expenses.length!==1?"s":"")+" + "+skipped.length+" skipped · saved in this browser";
   }
 
+  function clearAllTransactions(){
+    if(!expenses.length && !skipped.length){ alert("There are no transactions to clear."); return; }
+    var ok=window.confirm("Clear ALL transactions from every month? This will permanently remove all expense and skipped-transaction records saved in this browser. This cannot be undone.");
+    if(!ok) return;
+    expenses=[];
+    skipped=[];
+    save();
+    render();
+    $("err").textContent="All transactions from every month have been cleared.";
+  }
+
   function exportCSV(){
     var rows=[["date","type","category","amount","note"]];
     var sorted=expenses.slice().sort(function(a,b){ return a.date<b.date?1:a.date>b.date?-1:0; });
@@ -742,6 +757,7 @@
     $("prev").addEventListener("click", function(){ shiftMonth(-1); });
     $("next").addEventListener("click", function(){ shiftMonth(1); });
     $("export").addEventListener("click", exportCSV);
+    $("clearAll").addEventListener("click", clearAllTransactions);
     $("syncBtn").addEventListener("click", syncAll);
 
     $("chips").addEventListener("click", function(ev){
